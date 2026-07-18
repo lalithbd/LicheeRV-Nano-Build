@@ -80,12 +80,15 @@ static int sys_vi_init(void)
 	 * step3:  Init modules
 	 ************************************************/
 	s32Ret = SAMPLE_PLAT_SYS_INIT(stSize);
+	printf("[DEBUG] SAMPLE_PLAT_SYS_INIT ret=0x%x\n", s32Ret);
 	if (s32Ret != CVI_SUCCESS) {
 		CVI_TRACE_LOG(CVI_DBG_ERR, "sys init failed. s32Ret: 0x%x !\n", s32Ret);
 		return s32Ret;
 	}
 
+	printf("[DEBUG] calling SAMPLE_PLAT_VI_INIT\n");
 	s32Ret = SAMPLE_PLAT_VI_INIT(&stViConfig);
+	printf("[DEBUG] SAMPLE_PLAT_VI_INIT ret=0x%x\n", s32Ret);
 	if (s32Ret != CVI_SUCCESS) {
 		CVI_TRACE_LOG(CVI_DBG_ERR, "vi init failed. s32Ret: 0x%x !\n", s32Ret);
 		return s32Ret;
@@ -543,6 +546,11 @@ int main(int argc, char **argv)
 		SAMPLE_PRT("5: AE debug\n");
 		SAMPLE_PRT("6: sensor dump\n");
 		SAMPLE_PRT("7: sensor proc\n");
+		SAMPLE_PRT("8: set saturation (0-255)\n");
+		SAMPLE_PRT("9: set white balance (rgain bgain)\n");
+		SAMPLE_PRT("10: ISP info\n");
+		SAMPLE_PRT("11: set CCM (9 values)\n");
+		SAMPLE_PRT("12: set NR strength (lumaStr filtStr)\n");
 		SAMPLE_PRT("255: exit\n");
 		scanf("%d", &op);
 
@@ -568,6 +576,106 @@ int main(int argc, char **argv)
 		case 7:
 			s32Ret = sensor_proc();
 			break;
+		case 8: {
+			CVI_S32 sat_val;
+			SAMPLE_PRT("Enter saturation value (0-255): ");
+			scanf("%d", &sat_val);
+			ISP_SATURATION_ATTR_S satAttr;
+			memset(&satAttr, 0, sizeof(satAttr));
+			CVI_ISP_GetSaturationAttr(0, &satAttr);
+			satAttr.enOpType = OP_TYPE_MANUAL;
+			satAttr.stManual.Saturation = (CVI_U8)sat_val;
+			s32Ret = CVI_ISP_SetSaturationAttr(0, &satAttr);
+			SAMPLE_PRT("Saturation set to %d (ret=%d)\n", sat_val, s32Ret);
+			break;
+		}
+		case 9: {
+			CVI_S32 rgain, bgain;
+			SAMPLE_PRT("Enter rgain bgain (1024=1x): ");
+			scanf("%d %d", &rgain, &bgain);
+			ISP_WB_ATTR_S wbAttr;
+			memset(&wbAttr, 0, sizeof(wbAttr));
+			CVI_ISP_GetWBAttr(0, &wbAttr);
+			wbAttr.enOpType = OP_TYPE_MANUAL;
+			wbAttr.stManual.u16Rgain = (CVI_U16)rgain;
+			wbAttr.stManual.u16Grgain = 1024;
+			wbAttr.stManual.u16Gbgain = 1024;
+			wbAttr.stManual.u16Bgain = (CVI_U16)bgain;
+			s32Ret = CVI_ISP_SetWBAttr(0, &wbAttr);
+			SAMPLE_PRT("WB set: R=%d B=%d (ret=%d)\n", rgain, bgain, s32Ret);
+			break;
+		}
+		case 10: {
+			ISP_EXP_INFO_S expInfo;
+			ISP_SATURATION_ATTR_S satAttr;
+			ISP_WB_ATTR_S wbAttr;
+			if (CVI_ISP_QueryExposureInfo(0, &expInfo) == 0) {
+				SAMPLE_PRT("[Exposure] Time=%u us, AGain=%u, DGain=%u, ISO=%u\n",
+					expInfo.u32ExpTime, expInfo.u32AGain, expInfo.u32DGain, expInfo.u32ISO);
+			}
+			if (CVI_ISP_GetSaturationAttr(0, &satAttr) == 0) {
+				SAMPLE_PRT("[Saturation] OpType=%s, Value=%u\n",
+					satAttr.enOpType == OP_TYPE_MANUAL ? "MANUAL" : "AUTO",
+					satAttr.stManual.Saturation);
+			}
+			if (CVI_ISP_GetWBAttr(0, &wbAttr) == 0) {
+				SAMPLE_PRT("[WB] OpType=%s, R=%u G=%u B=%u\n",
+					wbAttr.enOpType == OP_TYPE_MANUAL ? "MANUAL" : "AUTO",
+					wbAttr.stManual.u16Rgain, wbAttr.stManual.u16Grgain,
+					wbAttr.stManual.u16Bgain);
+			}
+			break;
+		}
+		case 11: {
+			/* Set CCM (Color Correction Matrix) manually
+			 * Identity matrix (no correction):
+			 *   256   0   0
+			 *     0 256   0
+			 *     0   0 256
+			 * OV5647 approximate daylight CCM (scale = 256 = 1.0):
+			 *   350 -64 -30
+			 *   -40 280 -16
+			 *   -20 -80 356
+			 */
+			ISP_CCM_ATTR_S ccmAttr;
+			CVI_S32 ccm[9];
+			memset(&ccmAttr, 0, sizeof(ccmAttr));
+			CVI_ISP_GetCCMAttr(0, &ccmAttr);
+			SAMPLE_PRT("Enter 9 CCM values (scale 256=1.0, e.g. identity: 256 0 0 0 256 0 0 0 256): ");
+			scanf("%d %d %d %d %d %d %d %d %d",
+				&ccm[0], &ccm[1], &ccm[2],
+				&ccm[3], &ccm[4], &ccm[5],
+				&ccm[6], &ccm[7], &ccm[8]);
+			ccmAttr.Enable = CVI_TRUE;
+			ccmAttr.enOpType = OP_TYPE_MANUAL;
+			ccmAttr.stManual.SatEnable = CVI_FALSE;
+			for (int i = 0; i < 9; i++)
+				ccmAttr.stManual.CCM[i] = (CVI_S16)ccm[i];
+			s32Ret = CVI_ISP_SetCCMAttr(0, &ccmAttr);
+			SAMPLE_PRT("CCM set (ret=%d)\n", s32Ret);
+			break;
+		}
+		case 12: {
+			/* Set NR (Noise Reduction) filter strength
+			 * LumaStr: 0-31 (higher = more NR, less detail)
+			 * NonDirFiltStr: 0-31
+			 */
+			ISP_NR_FILTER_ATTR_S nrAttr;
+			CVI_S32 lumaStr, filtStr;
+			memset(&nrAttr, 0, sizeof(nrAttr));
+			CVI_ISP_GetNRFilterAttr(0, &nrAttr);
+			SAMPLE_PRT("Enter LumaStr (0-31) and FiltStr (0-31): ");
+			scanf("%d %d", &lumaStr, &filtStr);
+			nrAttr.TuningMode = NR_RESULT;
+			for (int i = 0; i < 8; i++)
+				nrAttr.stManual.LumaStr[i] = (CVI_U8)lumaStr;
+			nrAttr.stManual.NonDirFiltStr = (CVI_U8)filtStr;
+			nrAttr.stManual.VhDirFiltStr = (CVI_U8)filtStr;
+			nrAttr.stManual.AaDirFiltStr = (CVI_U8)filtStr;
+			s32Ret = CVI_ISP_SetNRFilterAttr(0, &nrAttr);
+			SAMPLE_PRT("NR set: LumaStr=%d FiltStr=%d (ret=%d)\n", lumaStr, filtStr, s32Ret);
+			break;
+		}
 		default:
 			break;
 		}

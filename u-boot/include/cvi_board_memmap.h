@@ -1,0 +1,1 @@
+../../build/output/sg2002_licheervnano_sd/cvi_board_memmap.h

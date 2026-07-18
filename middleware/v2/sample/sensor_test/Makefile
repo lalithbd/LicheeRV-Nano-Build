@@ -7,7 +7,7 @@ include ../sample.mk
 
 SDIR = $(PWD)
 SRCS = $(wildcard $(SDIR)/*.c) $(wildcard $(SDIR)/src/*.c)
-INCS = -I$(MW_INC) -I$(ISP_INC) -I../common/ -I$(KERNEL_INC) -I./inc
+INCS = -I$(MW_INC) -I$(ISP_INC) -I../common/ -I$(KERNEL_INC) -I./inc -I$(MW_PATH)/component/panel/sg200x
 OBJS = $(SRCS:.c=.o)
 DEPS = $(SRCS:.c=.d)
 
@@ -29,6 +29,12 @@ LIBS += -lnanomsg
 endif
 
 EXTRA_CFLAGS = $(INCS) $(DEFS)
+EXTRA_CFLAGS += -DSENSOR_OV_OV5647
+EXTRA_CFLAGS += -DSENSOR_GCORE_GC4653
+EXTRA_CFLAGS += -DSENSOR_OV_OV2685
+EXTRA_CFLAGS += -DSENSOR_OV_OS04A10
+EXTRA_CFLAGS += -DSENSOR_SMS_SC035GS
+EXTRA_CFLAGS += -DSENSOR_LONTIUM_LT6911
 EXTRA_LDFLAGS = $(LIBS) -lpthread -lm -lini
 
 # IVE_SUPPORT = 1
@@ -56,7 +62,7 @@ $(SDIR)/%.o: $(SDIR)/%.c
 	@echo [$(notdir $(CC))] $(notdir $@)
 
 $(TARGET): $(COMM_OBJ) $(OBJS) $(ISP_OBJ) $(MW_LIB)/libvpu.a $(MW_LIB)/libsys.a
-	@$(CXX) -o $@ -Wl,--start-group $(OBJS) $(COMM_OBJS) -lsys $(MW_LIB)/libsys.a -Wl,--end-group $(ELFFLAGS) $(EXTRA_LDFLAGS)
+	$(CXX) -o $@ -Wl,--start-group $(OBJS) $(COMM_OBJ) -lsys $(MW_LIB)/libsys.a -Wl,--end-group $(ELFFLAGS) $(EXTRA_LDFLAGS)
 	@echo -e $(BLUE)[LINK]$(END)[$(notdir $(CXX))] $(notdir $@)
 
 clean:

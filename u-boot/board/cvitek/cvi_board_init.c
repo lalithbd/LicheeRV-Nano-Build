@@ -1,0 +1,1 @@
+/home/lichee/LicheeRV-Nano-Build/build/boards/sg200x/sg2002_licheervnano_sd/u-boot/cvi_board_init.c

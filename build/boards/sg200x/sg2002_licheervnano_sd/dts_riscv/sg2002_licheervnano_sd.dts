@@ -133,6 +133,11 @@
                 posy-reverse = <1>;
                 status = "okay";
         };
+	ov5647@36 {
+        	compatible = "ovti,ov5647";
+	        reg = <0x36>;
+        	status = "okay";
+	};
 };
 
 &spi0 {
